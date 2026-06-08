@@ -338,9 +338,9 @@
                             <span class="q-icon">?</span>
                             <span class="q-text">Qual modelo mais vendeu?</span>
                         </button>
-                        <button class="question-btn" onclick="answerQuestion('topModel2024')">
+                        <button class="question-btn" onclick="answerQuestion('bestModelYearCombo')">
                             <span class="q-icon">?</span>
-                            <span class="q-text">Qual modelo mais vendeu em 2024?</span>
+                            <span class="q-text">Qual modelo vendeu mais em um ano?</span>
                         </button>
                         <button class="question-btn" onclick="answerQuestion('topSeller')">
                             <span class="q-icon">?</span>
@@ -553,31 +553,61 @@
         window.answerQuestion = function(type) {
             const answerBox = document.getElementById('answerBox');
             const answerContent = document.getElementById('answerContent');
+            const data = fullSalesData;
+            
+            if (data.length === 0) {
+                answerContent.innerHTML = '<div>Sem dados disponíveis</div>';
+                answerBox.style.display = 'block';
+                return;
+            }
             
             let answer = '';
             
             switch(type) {
                 case 'topModel':
                     const modelCounts = {};
-                    filteredData.forEach(sale => {
+                    data.forEach(sale => {
                         modelCounts[sale.model] = (modelCounts[sale.model] || 0) + 1;
                     });
-                    const topModel = Object.keys(modelCounts).reduce((a, b) => modelCounts[a] > modelCounts[b] ? a : b);
-                    answer = `<div>${topModel}</div><div class="answer-detail">Vendeu ${modelCounts[topModel]} unidades no período filtrado</div>`;
+                    const maxModelSales = Math.max(...Object.values(modelCounts));
+                    const topModels = Object.entries(modelCounts)
+                        .filter(([_, count]) => count === maxModelSales)
+                        .map(([model, count]) => ({ model, count }));
+                    if (topModels.length === 1) {
+                        answer = `<div>${topModels[0].model}</div><div class="answer-detail">Vendeu ${topModels[0].count} unidades no período filtrado</div>`;
+                    } else {
+                        const modelList = topModels.map(m => m.model).join(', ');
+                        answer = `<div>${topModels[0].count} unidades cada</div><div class="answer-detail">${modelList} - empate como modelos mais vendidos</div>`;
+                    }
                     break;
                 
-                case 'topModel2024':
-                    const model2024 = {};
-                    filteredData.filter(s => s.date?.startsWith('2024')).forEach(sale => {
-                        model2024[sale.model] = (model2024[sale.model] || 0) + 1;
+                case 'bestModelYearCombo':
+                    const modelYearSales = {};
+                    data.forEach(sale => {
+                        if (sale.date && sale.date !== 'INVALID') {
+                            const year = sale.date.substring(0, 4);
+                            const key = `${sale.model}|${year}`;
+                            modelYearSales[key] = (modelYearSales[key] || 0) + 1;
+                        }
                     });
-                    const top2024 = Object.keys(model2024).length > 0 ? Object.keys(model2024).reduce((a, b) => model2024[a] > model2024[b] ? a : b) : 'N/A';
-                    answer = `<div>${top2024}</div><div class="answer-detail">${model2024[top2024] || 0} unidades vendidas em 2024</div>`;
+                    const maxSales = Math.max(...Object.values(modelYearSales));
+                    const bestCombos = Object.entries(modelYearSales)
+                        .filter(([_, count]) => count === maxSales)
+                        .map(([key, count]) => {
+                            const [model, year] = key.split('|');
+                            return { model, year, count };
+                        });
+                    if (bestCombos.length === 1) {
+                        answer = `<div>${bestCombos[0].model} em ${bestCombos[0].year}</div><div class="answer-detail">${bestCombos[0].count} vendas - melhor combinação modelo/ano</div>`;
+                    } else {
+                        const comboList = bestCombos.map(c => `${c.model} (${c.year})`).join(', ');
+                        answer = `<div>${bestCombos[0].count} vendas cada</div><div class="answer-detail">${comboList} - empate como melhores combinações modelo/ano</div>`;
+                    }
                     break;
                     
                 case 'topSeller':
                     const sellerCounts = {};
-                    filteredData.forEach(sale => {
+                    data.forEach(sale => {
                         sellerCounts[sale.salesperson] = (sellerCounts[sale.salesperson] || 0) + 1;
                     });
                     const topSeller = Object.keys(sellerCounts).reduce((a, b) => sellerCounts[a] > sellerCounts[b] ? a : b);
@@ -586,7 +616,7 @@
                     
                 case 'topMonth':
                     const monthCounts = {};
-                    filteredData.forEach(sale => {
+                    data.forEach(sale => {
                         if (sale.date && sale.date !== 'INVALID') {
                             const month = new Date(sale.date).toLocaleString('pt-BR', { month: 'long' });
                             monthCounts[month] = (monthCounts[month] || 0) + 1;
@@ -598,7 +628,7 @@
                     
                 case 'topCity':
                     const cityCounts = {};
-                    filteredData.forEach(sale => {
+                    data.forEach(sale => {
                         cityCounts[sale.city] = (cityCounts[sale.city] || 0) + 1;
                     });
                     const topCity = Object.keys(cityCounts).reduce((a, b) => cityCounts[a] > cityCounts[b] ? a : b);
@@ -607,7 +637,7 @@
                 
                 case 'topState':
                     const stateCounts = {};
-                    filteredData.forEach(sale => {
+                    data.forEach(sale => {
                         stateCounts[sale.state] = (stateCounts[sale.state] || 0) + 1;
                     });
                     const topState = Object.keys(stateCounts).reduce((a, b) => stateCounts[a] > stateCounts[b] ? a : b);
@@ -615,35 +645,35 @@
                     break;
                     
                 case 'avgPrice':
-                    const avgPrice = filteredData.reduce((sum, sale) => sum + sale.price, 0) / filteredData.length;
-                    answer = `<div>$${(avgPrice / 1000).toFixed(0)}K</div><div class="answer-detail">Ticket médio baseado em ${filteredData.length} transações</div>`;
+                    const avgPrice = data.reduce((sum, sale) => sum + sale.price, 0) / data.length;
+                    answer = `<div>$${(avgPrice / 1000).toFixed(0)}K</div><div class="answer-detail">Ticket médio baseado em ${data.length} transações</div>`;
                     break;
                     
                 case 'topPayment':
                     const paymentCounts = {};
-                    filteredData.forEach(sale => {
+                    data.forEach(sale => {
                         paymentCounts[sale.payment] = (paymentCounts[sale.payment] || 0) + 1;
                     });
                     const topPayment = Object.keys(paymentCounts).reduce((a, b) => paymentCounts[a] > paymentCounts[b] ? a : b);
-                    const paymentPct = ((paymentCounts[topPayment] / filteredData.length) * 100).toFixed(0);
+                    const paymentPct = ((paymentCounts[topPayment] / data.length) * 100).toFixed(0);
                     const paymentNames = { 'Wire Transfer': 'Transferência', 'Credit Card': 'Cartão de Crédito', 'Financing': 'Financiamento', 'Cash': 'Dinheiro', 'Bank Transfer': 'Transferência Bancária', 'Lease': 'Leasing', 'Crypto Payment': 'Criptomoeda', 'Debit Card': 'Cartão de Débito', 'ACH Payment': 'ACH' };
                     answer = `<div>${paymentNames[topPayment] || topPayment}</div><div class="answer-detail">${paymentPct}% das transações (${paymentCounts[topPayment]} vendas)</div>`;
                     break;
                 
                 case 'mostExpensive':
-                    const mostExp = filteredData.reduce((max, sale) => sale.price > max.price ? sale : max, filteredData[0]);
+                    const mostExp = data.reduce((max, sale) => sale.price > max.price ? sale : max, data[0]);
                     answer = `<div>$${(mostExp.price / 1000).toFixed(0)}K</div><div class="answer-detail">${mostExp.model} vendido em ${mostExp.city}, ${mostExp.state}</div>`;
                     break;
                 
                 case 'deliveryRate':
-                    const delivered = filteredData.filter(s => s.status === 'Delivered').length;
-                    const rate = ((delivered / filteredData.length) * 100).toFixed(1);
-                    answer = `<div>${rate}%</div><div class="answer-detail">${delivered} de ${filteredData.length} veículos entregues com sucesso</div>`;
+                    const delivered = data.filter(s => s.status === 'Delivered').length;
+                    const rate = ((delivered / data.length) * 100).toFixed(1);
+                    answer = `<div>${rate}%</div><div class="answer-detail">${delivered} de ${data.length} veículos entregues com sucesso</div>`;
                     break;
                 
                 case 'topYear':
                     const yearCounts = {};
-                    filteredData.forEach(sale => {
+                    data.forEach(sale => {
                         if (sale.date && sale.date !== 'INVALID') {
                             const year = sale.date.substring(0, 4);
                             yearCounts[year] = (yearCounts[year] || 0) + 1;
@@ -655,7 +685,7 @@
                 
                 case 'topSellerRevenue':
                     const sellerRevenue = {};
-                    filteredData.forEach(sale => {
+                    data.forEach(sale => {
                         sellerRevenue[sale.salesperson] = (sellerRevenue[sale.salesperson] || 0) + sale.price;
                     });
                     const topRevSeller = Object.keys(sellerRevenue).reduce((a, b) => sellerRevenue[a] > sellerRevenue[b] ? a : b);
@@ -663,29 +693,29 @@
                     break;
                 
                 case 'electricShare':
-                    const electric = filteredData.filter(s => s.model.includes('Taycan')).length;
-                    const electricPct = ((electric / filteredData.length) * 100).toFixed(1);
-                    answer = `<div>${electricPct}%</div><div class="answer-detail">${electric} unidades Taycan de ${filteredData.length} vendas totais</div>`;
+                    const electric = data.filter(s => s.model.includes('Taycan')).length;
+                    const electricPct = ((electric / data.length) * 100).toFixed(1);
+                    answer = `<div>${electricPct}%</div><div class="answer-detail">${electric} unidades Taycan de ${data.length} vendas totais</div>`;
                     break;
                 
                 case 'suvShare':
-                    const suvs = filteredData.filter(s => s.model.includes('Cayenne') || s.model.includes('Macan')).length;
-                    const sports = filteredData.filter(s => s.model.includes('911') || s.model.includes('718')).length;
-                    const suvPct = ((suvs / filteredData.length) * 100).toFixed(0);
-                    const sportPct = ((sports / filteredData.length) * 100).toFixed(0);
+                    const suvs = data.filter(s => s.model.includes('Cayenne') || s.model.includes('Macan')).length;
+                    const sports = data.filter(s => s.model.includes('911') || s.model.includes('718')).length;
+                    const suvPct = ((suvs / data.length) * 100).toFixed(0);
+                    const sportPct = ((sports / data.length) * 100).toFixed(0);
                     answer = `<div>${suvPct}% SUVs / ${sportPct}% Esportivos</div><div class="answer-detail">${suvs} SUVs vs ${sports} veículos esportivos</div>`;
                     break;
                 
                 case 'cryptoAdoption':
-                    const crypto = filteredData.filter(s => s.payment === 'Crypto Payment').length;
-                    const cryptoPct = ((crypto / filteredData.length) * 100).toFixed(1);
+                    const crypto = data.filter(s => s.payment === 'Crypto Payment').length;
+                    const cryptoPct = ((crypto / data.length) * 100).toFixed(1);
                     answer = `<div>${cryptoPct}%</div><div class="answer-detail">${crypto} transações usando criptomoeda - tendência emergente</div>`;
                     break;
                 
                 case 'growthTrend':
-                    const sales2024 = filteredData.filter(s => s.date?.startsWith('2024')).length;
-                    const sales2025 = filteredData.filter(s => s.date?.startsWith('2025')).length;
-                    const growth = sales2025 > 0 ? (((sales2025 - sales2024) / sales2024) * 100).toFixed(0) : 0;
+                    const sales2024 = data.filter(s => s.date?.startsWith('2024')).length;
+                    const sales2025 = data.filter(s => s.date?.startsWith('2025')).length;
+                    const growth = sales2024 > 0 ? (((sales2025 - sales2024) / sales2024) * 100).toFixed(0) : 0;
                     answer = `<div>${growth > 0 ? '+' : ''}${growth}%</div><div class="answer-detail">Crescimento de ${sales2024} (2024) para ${sales2025} (2025) vendas</div>`;
                     break;
             }
